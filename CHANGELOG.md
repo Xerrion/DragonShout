@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.5 (2026-12-02)
+
+<!-- Release notes generated using configuration in .github/release.yml at master -->
+
+
+
+**Full Changelog**: https://github.com/Xerrion/DragonShout/compare/1.3.4...1.3.5
+
 ## 1.3.4 (2026-11-18)
 
 <!-- Release notes generated using configuration in .github/release.yml at master -->
