@@ -1,16 +1,18 @@
 name: PR Labeler
 
-# pull_request_target so fork PRs get a token that can label them. This is the
-# one deliberate exception to the pull_request rule: the called workflow never
-# checks out PR code and only reads the title.
+# Label same-repository PRs immediately. The scheduled job reconciles open
+# fork PRs from trusted default-branch context without checking out PR code.
 on:
-  pull_request_target:
+  pull_request:
     branches: [master]
     types: [opened, edited, reopened]
+  schedule:
+    - cron: "37 */4 * * *"
 
 permissions:
   pull-requests: write
 
 jobs:
   label:
+    if: github.event_name == 'schedule' || github.event.pull_request.head.repo.full_name == github.repository
     uses: Xerrion/wow-workflows/.github/workflows/pr-labeler.yml@main
