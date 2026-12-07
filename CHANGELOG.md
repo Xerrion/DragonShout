@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.6 (2026-12-07)
+
+<!-- Release notes generated using configuration in .github/release.yml at master -->
+
+## What's Changed
+### ⚙️ Other Changes
+* ci: move PR labeler off pull_request_target by @Xerrion in https://github.com/Xerrion/DragonShout/pull/47
+
+
+**Full Changelog**: https://github.com/Xerrion/DragonShout/compare/1.3.5...1.3.6
+
 ## 1.3.5 (2026-12-02)
 
 <!-- Release notes generated using configuration in .github/release.yml at master -->
