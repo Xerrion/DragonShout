@@ -94,6 +94,74 @@ local function OnUnitSpellcastInterrupted(unitTarget, _castGUID, spellID, interr
         tostring(spellID), tostring(destName)))
 end
 
+local function IsSecret(value)
+    return issecretvalue ~= nil and issecretvalue(value) or false
+end
+
+local function HandleAura(auraData, ccTypeTable, playerName)
+    if type(auraData) ~= "table" or IsSecret(auraData) then
+        ns.DebugPrint("UnitEventListener: skipped secret aura table")
+        return
+    end
+    local spellId = auraData.spellId
+    if IsSecret(spellId) or IsSecret(auraData.isHarmful) then
+        ns.DebugPrint("UnitEventListener: skipped aura with secret spellId/isHarmful")
+        return
+    end
+    if not (auraData.isHarmful and ccTypeTable[spellId]) then return end
+
+    local sourceUnit = auraData.sourceUnit
+    if IsSecret(sourceUnit) then sourceUnit = nil end
+    local sourceGUID = sourceUnit and UnitGUID(sourceUnit) or nil
+    local sourceName = sourceUnit and UnitName(sourceUnit) or nil
+    local spellName = auraData.name
+    if IsSecret(spellName) then spellName = nil end
+
+    ns.AuraListener.OnAuraApplied(
+        sourceGUID, sourceName, nil, nil,
+        ns.playerGUID, playerName, nil, nil,
+        {
+            spellId = spellId,
+            spellName = spellName,
+            auraType = "DEBUFF",
+        }
+    )
+
+    ns.DebugPrint(string_format(
+        "UnitEventListener: CC-on-player translated spellId=%s",
+        tostring(spellId)))
+end
+
+-- auraInstanceIDs of harmful player auras seen by the fallback scan, so a
+-- long-lived CC is announced once rather than on every UNIT_AURA.
+-- nil until the first scan, which only seeds the set (auras already on the
+-- player at login/reload are not new and must not be announced).
+local seenHarmful = nil
+
+local function ScanHarmfulAuras(ccTypeTable, playerName)
+    if not (C_UnitAuras and C_UnitAuras.GetUnitAuras) then return end
+    local auras = C_UnitAuras.GetUnitAuras("player", "HARMFUL")
+    if type(auras) ~= "table" or IsSecret(auras) then
+        ns.DebugPrint("UnitEventListener: GetUnitAuras returned a secret/invalid table")
+        return
+    end
+
+    local seeding = seenHarmful == nil
+    local previous = seenHarmful or {}
+    local current = {}
+    for _, auraData in ipairs(auras) do
+        local id = type(auraData) == "table" and not IsSecret(auraData)
+            and auraData.auraInstanceID or nil
+        if id and not IsSecret(id) then
+            current[id] = true
+            if not seeding and not previous[id] then
+                HandleAura(auraData, ccTypeTable, playerName)
+            end
+        end
+    end
+    seenHarmful = current
+end
+
 -- UNIT_AURA(unit, updateInfo)
 --
 -- Only react to the player's own auras. ccApplied (CC the player lands on
@@ -103,8 +171,6 @@ end
 local function OnUnitAura(unit, updateInfo)
     if unit ~= "player" then return end
     if not updateInfo then return end
-    local addedAuras = updateInfo.addedAuras
-    if not addedAuras then return end
     if not ns.playerGUID then return end
 
     local ccTypeTable = ns.AuraListener and ns.AuraListener.CC_TYPE
@@ -112,26 +178,21 @@ local function OnUnitAura(unit, updateInfo)
 
     local playerName = UnitName("player")
 
+    -- The payload may be a restricted ("secret") table that cannot be
+    -- iterated; fall back to querying the player's harmful auras directly.
+    if IsSecret(updateInfo) then
+        ScanHarmfulAuras(ccTypeTable, playerName)
+        return
+    end
+    local addedAuras = updateInfo.addedAuras
+    if IsSecret(addedAuras) then
+        ScanHarmfulAuras(ccTypeTable, playerName)
+        return
+    end
+    if not addedAuras then return end
+
     for _, auraData in ipairs(addedAuras) do
-        if auraData and auraData.isHarmful and ccTypeTable[auraData.spellId] then
-            local sourceUnit = auraData.sourceUnit
-            local sourceGUID = sourceUnit and UnitGUID(sourceUnit) or nil
-            local sourceName = sourceUnit and UnitName(sourceUnit) or nil
-
-            ns.AuraListener.OnAuraApplied(
-                sourceGUID, sourceName, nil, nil,
-                ns.playerGUID, playerName, nil, nil,
-                {
-                    spellId = auraData.spellId,
-                    spellName = auraData.name,
-                    auraType = "DEBUFF",
-                }
-            )
-
-            ns.DebugPrint(string_format(
-                "UnitEventListener: CC-on-player translated spellId=%s",
-                tostring(auraData.spellId)))
-        end
+        HandleAura(auraData, ccTypeTable, playerName)
     end
 end
 
