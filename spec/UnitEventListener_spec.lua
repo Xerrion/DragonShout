@@ -125,10 +125,36 @@ describe("UnitEventListener UNIT_AURA", function()
             scan:revert()
         end)
 
-        it("announces a CC that appears after the seeding scan exactly once", function()
+        it("does not announce a CC already on the player when the listener initialized", function()
+            SetHarmful({ Aura(1, POLYMORPH, true) })
+            ns.UnitEventListener.Initialize(ns.Addon) -- login/reload with CC active
+
+            FireAura({ addedAuras = S.new({}) })
+            assert.are.equal(0, #calls)
+        end)
+
+        it("announces a CC applied before the first secret payload", function()
             SetHarmful({ Aura(1, POLYMORPH, true) })
             FireAura({ addedAuras = S.new({}) })
-            assert.are.equal(0, #calls) -- first scan only seeds; pre-existing CC is not new
+
+            assert.are.equal(1, #calls)
+            assert.are.equal(POLYMORPH, calls[1][9].spellId)
+        end)
+
+        it("does not re-announce an aura the plain path already announced", function()
+            FireAura({ addedAuras = { Aura(1, POLYMORPH, true) } })
+            assert.are.equal(1, #calls)
+
+            SetHarmful({ Aura(1, POLYMORPH, true) })
+            FireAura({ addedAuras = S.new({}) })
+            assert.are.equal(1, #calls)
+        end)
+
+        it("announces a CC that appears after earlier scans exactly once", function()
+            SetHarmful({ Aura(1, POLYMORPH, true) })
+            ns.UnitEventListener.Initialize(ns.Addon)
+            FireAura({ addedAuras = S.new({}) })
+            assert.are.equal(0, #calls)
 
             SetHarmful({ Aura(1, POLYMORPH, true), Aura(2, CHEAP_SHOT, true) })
             FireAura({ addedAuras = S.new({}) })

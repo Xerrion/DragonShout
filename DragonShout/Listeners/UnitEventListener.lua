@@ -132,34 +132,85 @@ local function HandleAura(auraData, ccTypeTable, playerName)
         tostring(spellId)))
 end
 
--- auraInstanceIDs of harmful player auras seen by the fallback scan, so a
--- long-lived CC is announced once rather than on every UNIT_AURA.
--- nil until the first scan, which only seeds the set (auras already on the
--- player at login/reload are not new and must not be announced).
+-- auraInstanceIDs of the player's harmful auras that were already announced or
+-- were present before tracking began. Shared by the plain and the fallback
+-- (secret payload) paths so an aura is announced once, whichever path sees it.
+-- Seeded at Initialize so auras present at login/reload are not announced and a
+-- CC applied before the first restricted payload still counts as new. Stays nil
+-- only when the seeding query itself was unavailable or secret.
 local seenHarmful = nil
 
-local function ScanHarmfulAuras(ccTypeTable, playerName)
-    if not (C_UnitAuras and C_UnitAuras.GetUnitAuras) then return end
+local function AuraInstanceID(auraData)
+    if type(auraData) ~= "table" or IsSecret(auraData) then return nil end
+    local id = auraData.auraInstanceID
+    if id == nil or IsSecret(id) then return nil end
+    return id
+end
+
+local function GetHarmfulAuras()
+    if not (C_UnitAuras and C_UnitAuras.GetUnitAuras) then return nil end
     local auras = C_UnitAuras.GetUnitAuras("player", "HARMFUL")
     if type(auras) ~= "table" or IsSecret(auras) then
         ns.DebugPrint("UnitEventListener: GetUnitAuras returned a secret/invalid table")
+        return nil
+    end
+    return auras
+end
+
+-- Record the auras currently on the player without announcing them.
+local function SeedSeenAuras()
+    local auras = GetHarmfulAuras()
+    if not auras then return end
+    local current = {}
+    for _, auraData in ipairs(auras) do
+        local id = AuraInstanceID(auraData)
+        if id then current[id] = true end
+    end
+    seenHarmful = current
+end
+
+local function ScanHarmfulAuras(ccTypeTable, playerName)
+    if seenHarmful == nil then
+        -- Seeding was unavailable at Initialize; treat what is here now as
+        -- already present rather than announcing every existing CC.
+        SeedSeenAuras()
         return
     end
 
-    local seeding = seenHarmful == nil
-    local previous = seenHarmful or {}
+    local auras = GetHarmfulAuras()
+    if not auras then return end
+
     local current = {}
     for _, auraData in ipairs(auras) do
-        local id = type(auraData) == "table" and not IsSecret(auraData)
-            and auraData.auraInstanceID or nil
-        if id and not IsSecret(id) then
+        local id = AuraInstanceID(auraData)
+        if id then
             current[id] = true
-            if not seeding and not previous[id] then
+            if not seenHarmful[id] then
                 HandleAura(auraData, ccTypeTable, playerName)
             end
         end
     end
     seenHarmful = current
+end
+
+-- Plain (non-secret) payload: announce added CC and keep the shared set in sync
+-- so a later fallback scan does not announce the same aura again.
+local function ProcessPlainPayload(updateInfo, ccTypeTable, playerName)
+    local addedAuras = updateInfo.addedAuras
+    if not addedAuras then return end
+
+    for _, auraData in ipairs(addedAuras) do
+        HandleAura(auraData, ccTypeTable, playerName)
+        local id = AuraInstanceID(auraData)
+        if id and seenHarmful then seenHarmful[id] = true end
+    end
+
+    local removed = updateInfo.removedAuraInstanceIDs
+    if seenHarmful and type(removed) == "table" and not IsSecret(removed) then
+        for _, id in ipairs(removed) do
+            if not IsSecret(id) then seenHarmful[id] = nil end
+        end
+    end
 end
 
 -- UNIT_AURA(unit, updateInfo)
@@ -184,16 +235,11 @@ local function OnUnitAura(unit, updateInfo)
         ScanHarmfulAuras(ccTypeTable, playerName)
         return
     end
-    local addedAuras = updateInfo.addedAuras
-    if IsSecret(addedAuras) then
+    if IsSecret(updateInfo.addedAuras) then
         ScanHarmfulAuras(ccTypeTable, playerName)
         return
     end
-    if not addedAuras then return end
-
-    for _, auraData in ipairs(addedAuras) do
-        HandleAura(auraData, ccTypeTable, playerName)
-    end
+    ProcessPlainPayload(updateInfo, ccTypeTable, playerName)
 end
 
 -------------------------------------------------------------------------------
@@ -237,6 +283,9 @@ function ns.UnitEventListener.Initialize(_addon)
     -- to avoid spurious dispatches.
     frame:RegisterUnitEvent("UNIT_AURA", "player")
 
+    seenHarmful = nil
+    SeedSeenAuras()
+
     ns.DebugPrint("UnitEventListener initialized (retail Midnight CLEU replacement)")
     ns.DebugPrint(
         "UnitEventListener: dispel announcements unavailable on retail Midnight - no attribution event")
@@ -250,5 +299,6 @@ function ns.UnitEventListener.Shutdown()
     end
     frame:UnregisterEvent("UNIT_SPELLCAST_INTERRUPTED")
     frame:UnregisterEvent("UNIT_AURA")
+    seenHarmful = nil
     ns.DebugPrint("UnitEventListener shut down")
 end
