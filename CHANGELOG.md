@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.7 (2026-12-16)
+
+<!-- Release notes generated using configuration in .github/release.yml at master -->
+
+## What's Changed
+### 🐛 Bug Fixes
+* fix(listeners): handle secret aura payloads in UNIT_AURA by @Xerrion in https://github.com/Xerrion/DragonShout/pull/49
+
+
+**Full Changelog**: https://github.com/Xerrion/DragonShout/compare/1.3.6...1.3.7
+
 ## 1.3.6 (2026-12-07)
 
 <!-- Release notes generated using configuration in .github/release.yml at master -->
