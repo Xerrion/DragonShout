@@ -5,6 +5,7 @@ exclude_files = {
     "DragonShout/Libs/",
     "DragonShout_Options/Libs/",
     ".release/",
+    "spec/fixtures/",
 }
 
 files["DragonShout/Locales/"] = {
@@ -61,6 +62,7 @@ files["DragonShout/"] = {
         "hooksecurefunc",
         "GetSpellInfo", "C_Spell",
         "GetBuildInfo", "C_RestrictedActions",
+        "issecretvalue",
 
         -- WoW Globals
         "WOW_PROJECT_ID", "WOW_PROJECT_MAINLINE", "WOW_PROJECT_CLASSIC",
@@ -72,6 +74,19 @@ files["DragonShout/"] = {
 
         -- WoW API - Aura
         "AuraUtil",
+    },
+}
+
+-----------------------------------------------------------------------
+-- Busted specs
+-----------------------------------------------------------------------
+files["spec/"] = {
+    std = "+busted",
+    globals = {
+        "WOW_PROJECT_ID", "WOW_PROJECT_MAINLINE",
+    },
+    read_globals = {
+        "C_UnitAuras",
     },
 }
 

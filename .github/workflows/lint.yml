@@ -8,4 +8,4 @@ jobs:
   lint:
     uses: Xerrion/wow-workflows/.github/workflows/lint.yml@main
     with:
-      run-tests: false
+      run-tests: true
